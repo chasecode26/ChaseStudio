@@ -12,11 +12,9 @@ NarratoAI 是一款自动化影视解说工具，基于 LLM 实现文案撰写�
 
 <br>
 
- [![GitHub stars](https://img.shields.io/github/stars/linyqh/NarratoAI?style=for-the-badge)](https://github.com/linyqh/NarratoAI/stargazers) [![GitHub issues](https://img.shields.io/github/issues/linyqh/NarratoAI?style=for-the-badge)](https://github.com/linyqh/NarratoAI/issues) [![madewithlove](https://img.shields.io/badge/made_with-%E2%9D%A4-red?style=for-the-badge&labelColor=orange)](https://github.com/linyqh/NarratoAI)
 
 <br>
 
-<a href="https://github.com/linyqh/NarratoAI/wiki" target="_blank">💬 加入开源社群，获取项目动态和最新资讯</a>
 
 <br>
 
@@ -53,7 +51,6 @@ NarratoAI 是一款自动化影视解说工具，基于 LLM 实现文案撰写�
 
 ## ⚠️谨防被骗 📢
 
-> 🔎 名称辨析：[**NarratoAI 与 NarratorAI 项目关系、开源范围与使用方式说明**](https://github.com/linyqh/NarratoAI/wiki/NarratoAI-%E4%B8%8E-NarratorAI-%E9%A1%B9%E7%9B%AE%E5%85%B3%E7%B3%BB%E5%92%8C%E5%8C%BA%E5%88%AB)
 
 _**1. NarratoAI 是一款完全免费的软件，近期在社交媒体(抖音,B站等)上发现，有人将 NarratoAI 改名后售卖，下面是部分截图，请大家务必提高警惕，切勿上当受骗**_
 
@@ -84,7 +81,6 @@ _**1. NarratoAI 是一款完全免费的软件，近期在社交媒体(抖音,B�
 - 2025.03.06 发布新版本 0.5.2，支持 DeepSeek R1 和 DeepSeek V3 模型进行短剧混剪
 - 2024.12.16 发布新版本 0.3.9，支持阿里 Qwen2-VL 模型理解视频；支持短剧混剪
 - 2024.11.24 开通 discord 社群：https://discord.com/invite/V2pbAqqQNb
-- 2024.11.11 迁移开源社群，欢迎加入！ [加入官方社群](https://github.com/linyqh/NarratoAI/wiki)
 - 2024.11.10 发布官方文档，详情参见 [官方文档](https://p9mf6rjv3c.feishu.cn/wiki/SP8swLLZki5WRWkhuFvc2CyInDg)
 - 2024.11.10 发布新版本 v0.3.5；优化视频剪辑流程，
 
@@ -145,7 +141,6 @@ _**1. NarratoAI 是一款完全免费的软件，近期在社交媒体(抖音,B�
 ### 方式二：macos Docker 部署（macos 推荐）
 ```bash
 # 1. 克隆项目
-git clone https://github.com/linyqh/NarratoAI.git
 cd NarratoAI
 
 # 2. 一键部署
@@ -157,7 +152,6 @@ docker compose up -d
 ### 方式三：本地运行
 ```bash
 # 1. 克隆项目
-git clone https://github.com/linyqh/NarratoAI.git
 cd NarratoAI
 
 # 2. 使用 uv 安装依赖
@@ -183,9 +177,7 @@ uv run streamlit run webui.py --server.maxUploadSize=2048
 
 ## 反馈建议 📢
 
-👏 1. 可以提交 [issue](https://github.com/linyqh/NarratoAI/issues)或者 [pull request](https://github.com/linyqh/NarratoAI/pulls)
 
-💬 2. [加入开源社区交流群](https://github.com/linyqh/NarratoAI/wiki)
 
 📷 3. 关注公众号【NarratoAI助手】，掌握最新资讯
 
@@ -201,4 +193,3 @@ uv run streamlit run webui.py --server.maxUploadSize=2048
 
 ## Star History
 
-[![Star History Chart](https://star-history.dera.page/svg?repos=linyqh/NarratoAI&type=Date)](https://star-history.dera.page/#linyqh/NarratoAI&Date)

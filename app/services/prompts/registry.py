@@ -4,7 +4,7 @@
 """
 @Project: NarratoAI
 @File   : registry.py
-@Author : viccy同学
+@Author : Chase
 @Date   : 2025/1/7
 @Description: 提示词注册机制
 """

@@ -4,7 +4,7 @@
 """
 @Project: NarratoAI
 @File   : upload_validation.py
-@Author : AI Assistant
+@Author : Chase
 @Date   : 2025/12/25
 @Desc   : 统一的文件上传验证工具，用于短剧混剪和短剧解说功能
 """

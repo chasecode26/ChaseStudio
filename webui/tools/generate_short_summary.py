@@ -4,7 +4,7 @@
 '''
 @Project: NarratoAI
 @File   : 短剧解说脚本生成
-@Author : 小林同学
+@Author : Chase
 @Date   : 2025/5/10 下午10:26 
 '''
 import os

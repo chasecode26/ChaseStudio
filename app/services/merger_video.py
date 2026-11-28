@@ -4,7 +4,7 @@
 '''
 @Project: NarratoAI
 @File   : merger_video
-@Author : Viccy同学
+@Author : Chase
 @Date   : 2025/5/6 下午7:38
 '''
 
@@ -310,13 +310,82 @@ def _concat_video_streams(
     logger.info("视频流重编码合并完成")
 
 
+def _probe_video_dimensions_and_fps(video_path: str) -> tuple[int, int, Optional[str]]:
+    """探测视频宽高与原始帧率字符串。"""
+    probe_cmd = [
+        'ffprobe', '-v', 'error',
+        '-select_streams', 'v:0',
+        '-show_entries', 'stream=width,height,r_frame_rate',
+        '-of', 'json',
+        video_path
+    ]
+    try:
+        result = subprocess.run(probe_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
+        streams = json.loads(result.stdout or "{}").get("streams", [])
+        if streams:
+            stream = streams[0]
+            width = int(stream.get("width") or 0)
+            height = int(stream.get("height") or 0)
+            fps = stream.get("r_frame_rate")
+            if fps in ("0/0", "0/1", None, ""):
+                fps = None
+            return width, height, fps
+    except Exception:
+        pass
+    return 0, 0, None
+
+
+def _build_video_framing_filter(
+    src_width: int,
+    src_height: int,
+    target_width: int,
+    target_height: int,
+    framing_mode: str = "blur_bg",
+) -> tuple[str, bool]:
+    """
+    构建视频构图滤镜，返回 (filter_expr, uses_filter_complex)。
+    当目标为竖屏而源视频为横屏等比例不一致场景时，默认使用高斯模糊背景填充替代纯黑边。
+    """
+    if src_width > 0 and src_height > 0:
+        src_ratio = src_width / src_height
+        target_ratio = target_width / target_height
+        if abs(src_ratio - target_ratio) <= 0.03:
+            return f"scale={target_width}:{target_height},setsar=1", False
+
+    mode = str(framing_mode or "blur_bg").lower()
+    if mode == "crop":
+        return (
+            f"scale={target_width}:{target_height}:force_original_aspect_ratio=increase,"
+            f"crop={target_width}:{target_height},setsar=1",
+            False,
+        )
+    if mode == "pad":
+        return (
+            f"scale={target_width}:{target_height}:force_original_aspect_ratio=decrease,"
+            f"pad={target_width}:{target_height}:(ow-iw)/2:(oh-ih)/2,setsar=1",
+            False,
+        )
+
+    # 默认 blur_bg：前景等比缩放居中 + 背景放大高斯模糊填充
+    filter_complex = (
+        f"[0:v]split=2[bg][fg];"
+        f"[bg]scale={target_width}:{target_height}:force_original_aspect_ratio=increase,"
+        f"crop={target_width}:{target_height},boxblur=20:5[bg_blur];"
+        f"[fg]scale={target_width}:{target_height}:force_original_aspect_ratio=decrease[fg_scaled];"
+        f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2,setsar=1[vout]"
+    )
+    return filter_complex, True
+
+
 def process_single_video(
         input_path: str,
         output_path: str,
         target_width: int,
         target_height: int,
         keep_audio: bool = True,
-        hwaccel: Optional[str] = None
+        hwaccel: Optional[str] = None,
+        framing_mode: str = "blur_bg",
+        target_fps: Optional[str] = None,
 ) -> str:
     """
     处理单个视频：调整分辨率、帧率等
@@ -383,13 +452,25 @@ def process_single_video(
             logger.warning(f"视频 {input_path} 没有音频流，将会忽略音频设置")
             command.extend(['-an'])  # 没有音频流时移除音频设置
 
-    # 视频处理参数：缩放并添加填充以保持比例
-    scale_filter = f"scale={target_width}:{target_height}:force_original_aspect_ratio=decrease"
-    pad_filter = f"pad={target_width}:{target_height}:(ow-iw)/2:(oh-ih)/2"
-    command.extend([
-        '-vf', f"{scale_filter},{pad_filter}",
-        '-r', '30',  # 设置帧率为30fps
-    ])
+    # 探测源视频尺寸与帧率，避免不必要的黑边与强制 30fps 导致的抽帧/重复帧卡顿
+    src_width, src_height, src_fps = _probe_video_dimensions_and_fps(input_path)
+    framing_filter, uses_filter_complex = _build_video_framing_filter(
+        src_width=src_width,
+        src_height=src_height,
+        target_width=target_width,
+        target_height=target_height,
+        framing_mode=framing_mode,
+    )
+    if uses_filter_complex:
+        command.extend(['-filter_complex', framing_filter, '-map', '[vout]'])
+        if keep_audio and check_video_has_audio(input_path):
+            command.extend(['-map', '0:a:0'])
+    else:
+        command.extend(['-vf', framing_filter])
+
+    effective_fps = target_fps or src_fps
+    if effective_fps:
+        command.extend(['-r', str(effective_fps)])
 
     # 关键修复：选择编码器时优先使用纯NVENC（无硬件解码）
     if hwaccel:
@@ -465,10 +546,11 @@ def process_single_video(
                     else:
                         fallback_cmd.extend(['-an'])
 
-                # 保持原有的视频过滤器
+                # 保持原有的视频过滤器（回退兼容：若复杂滤镜失败则使用简洁 pad）
+                fallback_scale = f"scale={target_width}:{target_height}:force_original_aspect_ratio=decrease"
+                fallback_pad = f"pad={target_width}:{target_height}:(ow-iw)/2:(oh-ih)/2"
                 fallback_cmd.extend([
-                    '-vf', f"{scale_filter},{pad_filter}",
-                    '-r', '30',
+                    '-vf', f"{fallback_scale},{fallback_pad}",
                     '-c:v', 'libx264',
                     '-preset', 'medium',
                     '-profile:v', 'high',
@@ -596,7 +678,11 @@ def combine_clip_videos(
     os.makedirs(temp_dir, exist_ok=True)
 
     try:
-        # 第一阶段：处理所有视频片段到中间文件
+        # 第一阶段：处理所有视频片段到中间文件（统一帧率与第一个有效片段保持一致，确保 concat copy 安全）
+        reference_fps = None
+        if video_segments:
+            _, _, reference_fps = _probe_video_dimensions_and_fps(video_segments[0]["path"])
+
         for segment in video_segments:
             # 处理单个视频，去除或保留音频
             temp_output = os.path.join(temp_dir, f"processed_{segment['index']}.mp4")
@@ -607,7 +693,8 @@ def combine_clip_videos(
                     target_width=video_width,
                     target_height=video_height,
                     keep_audio=segment['keep_audio'],
-                    hwaccel=hwaccel
+                    hwaccel=hwaccel,
+                    target_fps=reference_fps,
                 )
                 processed_videos.append({
                     "index": segment["index"],
@@ -703,13 +790,14 @@ def combine_clip_videos(
                 result = subprocess.run(duration_cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                 duration = float(result.stdout.strip())
 
-                # 如果当前片段需要保留音频，记录时间位置
+                # 如果当前片段需要保留音频，记录时间位置和时长（用于首尾微淡入淡出防咔哒声）
                 if video["keep_audio"]:
                     for audio in audio_files:
                         if audio["index"] == video["index"]:
                             audio_timings.append({
                                 "file": audio["path"],
                                 "start": current_time,
+                                "duration": duration,
                                 "index": video["index"]
                             })
                             break
@@ -729,25 +817,26 @@ def combine_clip_videos(
             ]
             subprocess.run(create_silence_cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-            # 5. 创建复杂滤镜命令以混合音频
+            # 5. 创建复杂滤镜命令以混合音频（使用 normalize=0 避免多轨稀释，并加 25ms 首尾淡入淡出防咔哒声）
             filter_script = os.path.join(temp_dir, "filter_script.txt")
             with open(filter_script, 'w') as f:
                 f.write(f"[0:a]volume=0.0[silence];\n")  # 首先静音背景轨道
 
-                # 添加每个音频文件，并补偿amix的音量稀释
-                # amix会将n个输入的音量平均分配，所以我们需要将每个输入的音量提高n倍来保持原始音量
-                num_inputs = len(audio_timings) + 1  # +1 for silence track
-                volume_compensation = num_inputs  # 补偿系数
-
                 for i, timing in enumerate(audio_timings):
-                    # 为每个音频添加音量补偿，确保原声保持原始音量
-                    f.write(f"[{i+1}:a]volume={volume_compensation},adelay={int(timing['start']*1000)}|{int(timing['start']*1000)}[a{i}];\n")
+                    seg_dur = float(timing.get("duration") or 0.0)
+                    delay_ms = int(round(timing['start'] * 1000))
+                    if seg_dur > 0.08:
+                        fade_out_start = max(0.0, seg_dur - 0.025)
+                        fade_chain = f"afade=t=in:st=0:d=0.025,afade=t=out:st={fade_out_start:.3f}:d=0.025,"
+                    else:
+                        fade_chain = ""
+                    f.write(f"[{i+1}:a]{fade_chain}adelay={delay_ms}|{delay_ms}[a{i}];\n")
 
                 # 混合所有音频
                 mix_str = "[silence]"
                 for i in range(len(audio_timings)):
                     mix_str += f"[a{i}]"
-                mix_str += f"amix=inputs={len(audio_timings)+1}:duration=longest[aout]"
+                mix_str += f"amix=inputs={len(audio_timings)+1}:duration=longest:dropout_transition=0:normalize=0[aout]"
                 f.write(mix_str)
 
             # 6. 构建音频合并命令

@@ -4,7 +4,7 @@
 """
 @Project: NarratoAI
 @File   : __init__.py
-@Author : viccy同学
+@Author : Chase
 @Date   : 2025/1/7
 @Description: 纪录片解说提示词模块
 """

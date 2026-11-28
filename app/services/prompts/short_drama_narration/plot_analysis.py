@@ -4,7 +4,7 @@
 """
 @Project: 短剧解说-剧情分析
 @File   : plot_analysis.py
-@Author : viccy同学
+@Author : Chase
 @Date   : 2025/1/7
 @Description: 短剧剧情分析提示词
 """

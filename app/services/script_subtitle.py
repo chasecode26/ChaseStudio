@@ -21,10 +21,13 @@ def _normalize_text(text: str) -> str:
     return re.sub(r"\s+", " ", str(text or "")).strip()
 
 
+EXPRESSIVE_PUNCTUATION = frozenset("？！?!…—")
+
+
 def _remove_punctuation(text: str) -> str:
     return "".join(
         char for char in str(text or "")
-        if not unicodedata.category(char).startswith("P")
+        if char in EXPRESSIVE_PUNCTUATION or not unicodedata.category(char).startswith("P")
     )
 
 
@@ -220,6 +223,34 @@ def _resolve_item_time_range(item: dict, current_time: float) -> Tuple[Optional[
     return None, current_time
 
 
+def _load_tts_subtitle_entries(
+    subtitle_path: str,
+    segment_start: float,
+    segment_end: float,
+) -> List[SubtitleEntry]:
+    """尝试读取单段 TTS 伴随字幕，映射到成片时间线以实现精确音画同步。"""
+    if not subtitle_path or not os.path.exists(subtitle_path):
+        return []
+    try:
+        content = read_subtitle_text(subtitle_path).text
+    except Exception:
+        return []
+    if not content:
+        return []
+
+    cues = build_subtitle_index(content)
+    entries: List[SubtitleEntry] = []
+    for cue in cues:
+        text = clean_subtitle_text(cue.text)
+        if not text:
+            continue
+        mapped_start = max(segment_start, segment_start + cue.start_ms / 1000.0)
+        mapped_end = min(segment_end, segment_start + cue.end_ms / 1000.0)
+        if mapped_end > mapped_start:
+            entries.append((mapped_start, mapped_end, text))
+    return entries
+
+
 def _build_narration_subtitle_entries(
     list_script: Sequence[dict],
     include_ost: Iterable[int],
@@ -238,20 +269,35 @@ def _build_narration_subtitle_entries(
         if ost not in include_ost_set:
             continue
 
-        chunks = split_narration(item.get("narration", ""), max_chars=max_chars)
-        if not chunks:
-            continue
-
         start, end = time_range
         segment_duration = end - start
         if segment_duration <= 0:
             continue
 
-        chunk_duration = segment_duration / len(chunks)
-        for chunk_index, chunk in enumerate(chunks):
-            chunk_start = start + chunk_duration * chunk_index
-            chunk_end = end if chunk_index == len(chunks) - 1 else start + chunk_duration * (chunk_index + 1)
+        tts_entries = _load_tts_subtitle_entries(
+            str(item.get("subtitle") or ""),
+            start,
+            end,
+        )
+        if tts_entries:
+            entries.extend(tts_entries)
+            continue
+
+        chunks = split_narration(item.get("narration", ""), max_chars=max_chars)
+        if not chunks:
+            continue
+
+        weights = [max(1, len(chunk)) for chunk in chunks]
+        total_weight = sum(weights)
+        cursor = start
+        for chunk_index, (chunk, weight) in enumerate(zip(chunks, weights)):
+            chunk_start = cursor
+            if chunk_index == len(chunks) - 1:
+                chunk_end = end
+            else:
+                chunk_end = cursor + segment_duration * (weight / total_weight)
             entries.append((chunk_start, chunk_end, chunk))
+            cursor = chunk_end
 
     return entries
 

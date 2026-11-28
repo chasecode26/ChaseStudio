@@ -4,7 +4,7 @@
 '''
 @Project: NarratoAI
 @File   : audio_config
-@Author : Viccy同学
+@Author : Chase
 @Date   : 2025/1/7 
 @Description: 音频配置管理
 '''

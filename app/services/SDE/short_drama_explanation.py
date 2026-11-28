@@ -4,7 +4,7 @@
 '''
 @Project: NarratoAI
 @File   : 短剧解说
-@Author : 小林同学
+@Author : Chase
 @Date   : 2025/5/9 上午12:36 
 '''
 

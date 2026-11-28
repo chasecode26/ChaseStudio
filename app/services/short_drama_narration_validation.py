@@ -250,9 +250,18 @@ def count_narration_chars(text: str) -> int:
     return len(re.sub(r"\s+", "", str(text or "")))
 
 
-def max_narration_chars_for_duration(start_ms: int, end_ms: int) -> int:
+def max_narration_chars_for_duration(
+    start_ms: int,
+    end_ms: int,
+    voice_rate: float = 1.0,
+) -> int:
     duration_seconds = max(0.0, (end_ms - start_ms) / 1000)
-    return max(8, int((duration_seconds + NARRATION_DURATION_TOLERANCE_SECONDS) * NARRATION_CHARS_PER_SECOND))
+    try:
+        effective_rate = max(0.5, min(2.0, float(voice_rate or 1.0)))
+    except (TypeError, ValueError):
+        effective_rate = 1.0
+    chars_per_second = NARRATION_CHARS_PER_SECOND * effective_rate
+    return max(8, int((duration_seconds + NARRATION_DURATION_TOLERANCE_SECONDS) * chars_per_second))
 
 
 def _validate_story_continuity(items: Sequence[Dict[str, Any]]) -> List[str]:
@@ -302,6 +311,7 @@ def validate_narration_script_items(
     items: Any,
     subtitle_index: Sequence[SubtitleCue],
     video_paths: Optional[Iterable[str]] = None,
+    voice_rate: float = 1.0,
 ) -> ScriptValidationResult:
     """Validate final narration items against subtitle/video source constraints."""
     errors: List[str] = []
@@ -376,11 +386,16 @@ def validate_narration_script_items(
             errors.append(f"片段 {item_id} 是原声片段，narration 必须使用“播放原片+序号”")
         if ost == 0:
             narration_chars = count_narration_chars(item.get("narration", ""))
-            max_chars = max_narration_chars_for_duration(start_ms, end_ms)
+            max_chars = max_narration_chars_for_duration(start_ms, end_ms, voice_rate=voice_rate)
             if narration_chars > max_chars:
                 duration_seconds = (end_ms - start_ms) / 1000
+                try:
+                    effective_rate = max(0.5, min(2.0, float(voice_rate or 1.0)))
+                except (TypeError, ValueError):
+                    effective_rate = 1.0
+                expected_seconds = narration_chars / (NARRATION_CHARS_PER_SECOND * effective_rate)
                 errors.append(
-                    f"片段 {item_id} 解说过密：{narration_chars} 字需要约 {narration_chars / NARRATION_CHARS_PER_SECOND:.1f} 秒，"
+                    f"片段 {item_id} 解说过密：{narration_chars} 字需要约 {expected_seconds:.1f} 秒，"
                     f"但画面只有 {duration_seconds:.1f} 秒，建议不超过 {max_chars} 字或延长画面"
                 )
 
@@ -414,6 +429,7 @@ def require_valid_narration_script_items(
 def summarize_subtitle_window(
     subtitle_index: Sequence[SubtitleCue],
     max_cues_per_video: int = 80,
+    focus_ranges: Optional[Dict[int, Sequence[Tuple[int, int]]]] = None,
 ) -> str:
     """Return compact subtitle context for a repair prompt."""
     lines: List[str] = []
@@ -422,14 +438,35 @@ def summarize_subtitle_window(
         by_video.setdefault(cue.video_id, []).append(cue)
 
     for video_id in sorted(by_video):
-        cues = by_video[video_id][:max_cues_per_video]
-        video_name = cues[0].video_name if cues else ""
+        all_cues = by_video[video_id]
+        ranges = (focus_ranges or {}).get(video_id)
+        if ranges and len(all_cues) > max_cues_per_video:
+            direct_indices = []
+            context_indices = []
+            for idx, cue in enumerate(all_cues):
+                if any(cue.end_ms >= r_start and cue.start_ms <= r_end for r_start, r_end in ranges):
+                    direct_indices.append(idx)
+                elif any(cue.end_ms >= r_start - 15000 and cue.start_ms <= r_end + 15000 for r_start, r_end in ranges):
+                    context_indices.append(idx)
+
+            selected = list(direct_indices[:max_cues_per_video])
+            if len(selected) < max_cues_per_video:
+                remaining = max_cues_per_video - len(selected)
+                selected.extend(context_indices[:remaining])
+            if not selected:
+                cues = all_cues[:max_cues_per_video]
+            else:
+                cues = [all_cues[idx] for idx in sorted(set(selected))]
+        else:
+            cues = all_cues[:max_cues_per_video]
+
+        video_name = all_cues[0].video_name if all_cues else ""
         header = f"# 视频 {video_id}: {video_name}" if video_name else f"# 视频 {video_id}"
         lines.append(header)
         for cue in cues:
             text = cue.text.replace("\n", " ").strip()
             lines.append(f"{cue.timestamp} {text}")
-        if len(by_video[video_id]) > max_cues_per_video:
-            lines.append(f"... 已省略 {len(by_video[video_id]) - max_cues_per_video} 条字幕")
+        if len(all_cues) > len(cues):
+            lines.append(f"... 共 {len(all_cues)} 条字幕，已展示 {len(cues)} 条")
 
     return "\n".join(lines)

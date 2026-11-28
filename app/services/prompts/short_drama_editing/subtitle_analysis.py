@@ -4,7 +4,7 @@
 """
 @Project: 短剧混剪-剧情分析
 @File   : subtitle_analysis.py
-@Author : viccy同学
+@Author : Chase
 @Date   : 2025/1/7
 @Description: 短剧字幕分析提示词 - 优化版本v2.0
 """

@@ -211,10 +211,10 @@ hostname = socket.gethostname()
 log_level = _cfg.get("log_level", "DEBUG")
 listen_host = _cfg.get("listen_host", "0.0.0.0")
 listen_port = _cfg.get("listen_port", 8080)
-project_name = _cfg.get("project_name", "NarratoAI")
+project_name = _cfg.get("project_name", "Chase Studio")
 project_description = _cfg.get(
     "project_description",
-    "<a href='https://github.com/linyqh/NarratoAI'>https://github.com/linyqh/NarratoAI</a>",
+    "Chase Studio · 一站式 AI 影视解说与自动化剪辑工作台 · 作者：Chase",
 )
 # 从文件读取版本号，而不是从配置文件中获取
 project_version = get_version_from_file()

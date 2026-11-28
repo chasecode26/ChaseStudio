@@ -16,22 +16,255 @@ from app.models.schema import VideoClipParams, VideoAspect
 
 # 初始化配置 - 必须是第一个 Streamlit 命令
 st.set_page_config(
-    page_title="NarratoAI",
+    page_title="Chase Studio",
     page_icon="📽️",
     layout="wide",
     initial_sidebar_state="auto",
     menu_items={
-        "Report a bug": "https://github.com/linyqh/NarratoAI/issues",
-        'About': f"# Narrato:blue[AI] :sunglasses: 📽️ \n #### Version: v{config.project_version} \n "
-                 f"自动化影视解说视频详情请移步：https://github.com/linyqh/NarratoAI"
+        'About': f"# Chase Studio 📽️\n"
+                 f"#### 版本：v{config.project_version}\n"
+                 f"#### 作者：Chase\n\n"
+                 f"一站式 AI 影视解说与自动化剪辑工作台。"
     },
 )
 
-# 设置页面样式
-hide_streamlit_style = """
-<style>#root > div:nth-child(1) > div > div > div > div > section > div {padding-top: 2rem; padding-bottom: 10px; padding-left: 20px; padding-right: 20px;}</style>
+# 设置页面样式（现代都市编辑室风格）
+STUDIO_THEME_STYLE = """
+<style>
+    /* 隐藏右上角 Streamlit Cloud Deploy 按钮 */
+    div[data-testid="stAppDeployButton"],
+    .stAppDeployButton {
+        display: none !important;
+    }
+
+    /* 全局画布与排版 */
+    .stApp {
+        background-color: #F5F7FA;
+        color: #0F172A;
+    }
+    #root > div:nth-child(1) > div > div > div > div > section > div,
+    .block-container {
+        padding-top: 1.5rem !important;
+        padding-bottom: 2.5rem !important;
+        padding-left: 1.75rem !important;
+        padding-right: 1.75rem !important;
+        max-width: 1540px !important;
+    }
+
+    /* 顶部城市文化门户/编辑室风格 Hero 横幅 */
+    .narrato-hero {
+        position: relative;
+        overflow: hidden;
+        padding: 24px 28px;
+        margin-bottom: 20px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #0F172A 0%, #1E3A5F 56%, #1D4ED8 100%);
+        color: #F8FAFC;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.10);
+    }
+    .narrato-hero::after {
+        content: "";
+        position: absolute;
+        right: -60px;
+        top: -60px;
+        width: 260px;
+        height: 260px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(56, 189, 248, 0) 70%);
+        pointer-events: none;
+    }
+    .narrato-hero-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+    }
+    .narrato-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .narrato-logo-badge {
+        width: 40px;
+        height: 40px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.14);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        font-size: 20px;
+    }
+    .narrato-title {
+        font-size: 24px;
+        font-weight: 750;
+        letter-spacing: -0.02em;
+        color: #FFFFFF;
+        margin: 0;
+        line-height: 1.2;
+    }
+    .narrato-title span {
+        color: #60A5FA;
+    }
+    .narrato-version-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        color: #E2E8F0;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+    }
+    .narrato-subtitle {
+        color: #CBD5E1;
+        font-size: 13.5px;
+        line-height: 1.6;
+        margin: 0 0 14px 0;
+        max-width: 920px;
+    }
+    .narrato-subtitle a {
+        color: #93C5FD !important;
+        text-decoration: underline;
+    }
+    .narrato-workflow-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .narrato-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.38);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        color: #E2E8F0;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    /* 卡片与折叠面板样式 */
+    div[data-testid="stExpander"] {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0 !important;
+        border-radius: 14px !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
+        margin-bottom: 14px;
+        overflow: hidden;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    div[data-testid="stExpander"]:hover {
+        border-color: #CBD5E1 !important;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+    }
+    div[data-testid="stExpander"] details summary {
+        padding: 12px 16px !important;
+        font-weight: 650 !important;
+        color: #0F172A !important;
+        background: #FFFFFF;
+    }
+
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0 !important;
+        border-radius: 14px !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
+    }
+
+    /* 标题与分割线 */
+    h2, h3, .stSubheader {
+        color: #0F172A !important;
+        letter-spacing: -0.01em;
+    }
+    hr {
+        border-color: #E2E8F0 !important;
+        margin: 1rem 0 !important;
+    }
+
+    /* 按钮交互升级 */
+    button[kind="primary"] {
+        background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%) !important;
+        border: none !important;
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24) !important;
+        transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+    }
+    button[kind="primary"]:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.34) !important;
+    }
+    button[kind="secondary"] {
+        background: #FFFFFF !important;
+        color: #1E293B !important;
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 10px !important;
+        font-weight: 550 !important;
+        transition: border-color 0.15s ease, background-color 0.15s ease !important;
+    }
+    button[kind="secondary"]:hover {
+        border-color: #2563EB !important;
+        background: #F8FAFC !important;
+        color: #1D4ED8 !important;
+    }
+
+    /* 输入框与选择框圆角质感 */
+    div[data-baseweb="select"] > div,
+    div[data-baseweb="input"] > div,
+    div[data-baseweb="textarea"] > div {
+        border-radius: 10px !important;
+        border-color: #CBD5E1 !important;
+        background-color: #FFFFFF !important;
+    }
+    div[data-baseweb="select"] > div:focus-within,
+    div[data-baseweb="input"] > div:focus-within,
+    div[data-baseweb="textarea"] > div:focus-within {
+        border-color: #2563EB !important;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+    }
+
+    /* 标签页与表格 */
+    button[data-baseweb="tab"] {
+        font-weight: 600 !important;
+        border-radius: 8px 8px 0 0 !important;
+    }
+    div[data-testid="stDataFrame"],
+    div[data-testid="stDataEditor"] {
+        border: 1px solid #E2E8F0;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+
+    /* 底部操作区标题 */
+    .narrato-action-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 16px;
+        margin: 14px 0 10px 0;
+        border-radius: 12px;
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        font-size: 14px;
+        font-weight: 650;
+        color: #0F172A;
+    }
+    .narrato-action-hint {
+        font-size: 12px;
+        font-weight: 500;
+        color: #64748B;
+    }
+</style>
 """
-st.markdown(hide_streamlit_style, unsafe_allow_html=True)
+st.markdown(STUDIO_THEME_STYLE, unsafe_allow_html=True)
 
 
 def init_log():
@@ -689,8 +922,76 @@ def main():
     except Exception as e:
         logger.warning(f"资源初始化时出现警告: {e}")
 
-    st.title(f"Narrato:blue[AI]:sunglasses: 📽️")
-    st.write(get_help_text())
+    # 注入轻量脚本：移除 Deploy 按钮与三个点菜单中的无效项（打印/录屏），并中文化其余菜单项
+    st.components.v1.html(
+        """
+        <script>
+        (function() {
+            const translations = {
+                "Rerun": "重新运行",
+                "Settings": "界面设置",
+                "Clear cache": "清除缓存",
+                "About": "关于"
+            };
+            const hiddenLabels = new Set([
+                "Print",
+                "打印页面",
+                "Record a screencast",
+                "录制屏幕"
+            ]);
+            function cleanAndLocalizeToolbar() {
+                try {
+                    const doc = window.parent.document;
+                    doc.querySelectorAll('[data-testid="stAppDeployButton"], .stAppDeployButton').forEach(el => el.remove());
+                    const items = doc.querySelectorAll('ul[data-testid="main-menu-list"] li, ul[data-testid="main-menu-list"] [role="menuitem"], div[role="menu"] [role="menuitem"]');
+                    items.forEach(item => {
+                        const text = (item.textContent || "").trim();
+                        if (hiddenLabels.has(text)) {
+                            item.remove();
+                            return;
+                        }
+                        item.querySelectorAll("span, div").forEach(el => {
+                            if (el.childElementCount === 0) {
+                                const txt = (el.textContent || "").trim();
+                                if (translations[txt]) {
+                                    el.textContent = translations[txt];
+                                }
+                            }
+                        });
+                    });
+                } catch (e) {}
+            }
+            const observer = new MutationObserver(cleanAndLocalizeToolbar);
+            observer.observe(window.parent.document.body, { childList: true, subtree: true });
+            cleanAndLocalizeToolbar();
+        })();
+        </script>
+        """,
+        height=0,
+    )
+
+    help_summary = escape(str(get_help_text() or ""))
+    st.markdown(
+        f"""
+        <div class="narrato-hero">
+            <div class="narrato-hero-top">
+                <div class="narrato-brand">
+                    <div class="narrato-logo-badge">📽️</div>
+                    <h1 class="narrato-title">Chase<span> Studio</span></h1>
+                </div>
+                <span class="narrato-version-pill">v{escape(str(config.project_version))} · 智能影视解说工作台</span>
+            </div>
+            <p class="narrato-subtitle">{help_summary}</p>
+            <div class="narrato-workflow-pills">
+                <span class="narrato-pill">① 素材与字幕分析</span>
+                <span class="narrato-pill">② 目标时长与解说文案</span>
+                <span class="narrato-pill">③ 配音闪避与镜头吸附</span>
+                <span class="narrato-pill">④ 竖屏成片 / 剪映草稿导出</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     # 首先渲染不依赖PyTorch的UI部分
     # 渲染基础设置面板
@@ -711,6 +1012,15 @@ def main():
     with panel[2]:
         system_settings.render_system_panel(tr)
 
+    st.markdown(
+        """
+        <div class="narrato-action-header">
+            <span>🎬 成片渲染与工程导出</span>
+            <span class="narrato-action-hint">已启用镜头边界防闪帧吸附、音频侧链闪避与响度均衡</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     # 放到最后渲染生成按钮和处理逻辑
     render_generate_button()
     render_export_jianying_button()

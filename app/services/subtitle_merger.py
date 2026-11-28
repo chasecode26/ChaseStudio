@@ -4,7 +4,7 @@
 '''
 @Project: NarratoAI
 @File   : subtitle_merger
-@Author : viccy
+@Author : Chase
 @Date   : 2025/5/6 下午4:00 
 '''
 

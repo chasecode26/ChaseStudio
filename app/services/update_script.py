@@ -4,13 +4,44 @@
 '''
 @Project: NarratoAI
 @File   : update_script
-@Author : Viccy同学
+@Author : Chase
 @Date   : 2025/5/6 下午11:00 
 '''
 
 import re
 import os
+import subprocess
 from typing import Dict, List, Any, Tuple, Union
+
+
+def _probe_actual_video_duration(video_path: str) -> float:
+    """探测实际裁剪后视频文件的时长（秒），失败或文件不存在时返回 0.0。"""
+    if not video_path or not os.path.exists(video_path):
+        return 0.0
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "csv=p=0",
+                video_path,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            duration = float(result.stdout.strip())
+            if duration > 0:
+                return round(duration, 3)
+    except Exception:
+        pass
+    return 0.0
 
 
 def extract_timestamp_from_video_path(video_path: str) -> str:
@@ -155,22 +186,23 @@ def update_script_timestamps(
         elif orig_timestamp in video_result:
             item_copy['video'] = video_result[orig_timestamp]
 
-        # 更新时间戳和计算持续时间
+        # 更新时间戳和计算持续时间（优先使用实际裁剪后视频时长，兼容变速对齐）
         current_duration = 0.0
+        actual_video_duration = _probe_actual_video_duration(item_copy.get('video', ''))
         if item_id and item_id in id_timestamp_mapping:
             # 根据ID找到对应的新时间戳
             item_copy['sourceTimeRange'] = id_timestamp_mapping[item_id]['new_timestamp']
-            current_duration = calculate_duration(item_copy['sourceTimeRange'])
+            current_duration = actual_video_duration or calculate_duration(item_copy['sourceTimeRange'])
             item_copy['duration'] = current_duration
         elif orig_timestamp in id_timestamp_mapping:
             # 根据原始时间戳找到对应的新时间戳
             item_copy['sourceTimeRange'] = id_timestamp_mapping[orig_timestamp]['new_timestamp']
-            current_duration = calculate_duration(item_copy['sourceTimeRange'])
+            current_duration = actual_video_duration or calculate_duration(item_copy['sourceTimeRange'])
             item_copy['duration'] = current_duration
         elif orig_timestamp:
             # 对于未更新的时间戳，也计算并添加持续时间
             item_copy['sourceTimeRange'] = orig_timestamp
-            current_duration = calculate_duration(orig_timestamp)
+            current_duration = actual_video_duration or calculate_duration(orig_timestamp)
             item_copy['duration'] = current_duration
             
         # 计算片段在成品视频中的时间范围

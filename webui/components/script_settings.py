@@ -100,6 +100,49 @@ SHORT_DRAMA_ORIGINAL_SOUND_RATIO_OPTIONS = list(range(0, 100, 10))
 DEFAULT_NARRATION_WORD_COUNT = 500
 MIN_NARRATION_WORD_COUNT = 100
 MAX_NARRATION_WORD_COUNT = 5000
+DEFAULT_TARGET_DURATION_SECONDS = 120
+MIN_TARGET_DURATION_SECONDS = 0
+MAX_TARGET_DURATION_SECONDS = 1800
+CHARS_PER_SECOND_WITH_PAUSES = 4.6
+
+
+def estimate_narration_word_count_from_duration(
+    target_duration_seconds: float,
+    original_sound_ratio: float = 30,
+    voice_rate: float = 1.0,
+) -> int:
+    """根据目标成片时长、原片占比和配音语速估算推荐解说文案字数。"""
+    try:
+        duration_sec = float(target_duration_seconds or 0)
+    except (TypeError, ValueError):
+        return DEFAULT_NARRATION_WORD_COUNT
+    if duration_sec <= 0:
+        return DEFAULT_NARRATION_WORD_COUNT
+
+    try:
+        ratio = max(0.0, min(90.0, float(original_sound_ratio or 0)))
+    except (TypeError, ValueError):
+        ratio = 30.0
+    try:
+        rate = max(0.5, min(2.0, float(voice_rate or 1.0)))
+    except (TypeError, ValueError):
+        rate = 1.0
+
+    narration_seconds = duration_sec * (1.0 - ratio / 100.0)
+    raw_words = narration_seconds * CHARS_PER_SECOND_WITH_PAUSES * rate
+    rounded = int(round(raw_words / 10.0) * 10)
+    return max(MIN_NARRATION_WORD_COUNT, min(MAX_NARRATION_WORD_COUNT, rounded))
+
+
+def _format_duration_hint(seconds: int) -> str:
+    if seconds <= 0:
+        return "按文案字数自由控制"
+    mins, secs = divmod(int(seconds), 60)
+    if mins > 0 and secs > 0:
+        return f"约 {mins} 分 {secs} 秒"
+    if mins > 0:
+        return f"约 {mins} 分钟"
+    return f"约 {secs} 秒"
 SUMMARY_MODE_CONFIGS = {
     MODE_FILM_SUMMARY: {
         "mode_label_key": "Film TV Narration",
@@ -1577,10 +1620,28 @@ def render_script_buttons(tr, params):
         type_option_key = _summary_state_key(summary_config, "type_option")
         custom_type_key = _summary_state_key(summary_config, "custom_type")
         original_sound_ratio_key = _summary_state_key(summary_config, "original_sound_ratio")
+        target_duration_key = _summary_state_key(summary_config, "target_duration_seconds")
         narration_word_count_key = _summary_state_key(summary_config, "narration_word_count")
         language_option_key = _summary_state_key(summary_config, "narration_language_option")
         custom_language_key = _summary_state_key(summary_config, "custom_narration_language")
         narration_copy_key = _summary_state_key(summary_config, "narration_copy")
+
+        def _sync_word_count_from_target_duration():
+            target_sec = int(st.session_state.get(target_duration_key, DEFAULT_TARGET_DURATION_SECONDS) or 0)
+            if target_sec <= 0:
+                return
+            ratio = int(st.session_state.get(original_sound_ratio_key, 30) or 0)
+            voice_rate = float(st.session_state.get("voice_rate", getattr(params, "voice_rate", 1.0)) or 1.0)
+            st.session_state[narration_word_count_key] = estimate_narration_word_count_from_duration(
+                target_duration_seconds=target_sec,
+                original_sound_ratio=ratio,
+                voice_rate=voice_rate,
+            )
+
+        if target_duration_key not in st.session_state:
+            st.session_state[target_duration_key] = DEFAULT_TARGET_DURATION_SECONDS
+        if narration_word_count_key not in st.session_state:
+            _sync_word_count_from_target_duration()
 
         type_options = [code for code, _ in summary_config["type_options"]]
         if st.session_state.get(type_option_key) not in type_options:
@@ -1593,12 +1654,12 @@ def render_script_buttons(tr, params):
         show_custom_language = (
             st.session_state.get(language_option_key, 'zh-CN') == "custom"
         )
-        config_col_widths = [1.15]
+        config_col_widths = [1.1]
         if show_custom_type:
-            config_col_widths.append(1.15)
-        config_col_widths.extend([0.9, 0.9, 1.15])
+            config_col_widths.append(1.1)
+        config_col_widths.extend([0.85, 0.9, 0.9, 1.1])
         if show_custom_language:
-            config_col_widths.append(1.15)
+            config_col_widths.append(1.1)
 
         config_cols = st.columns(config_col_widths, vertical_alignment="bottom")
         config_col_index = 0
@@ -1625,6 +1686,19 @@ def render_script_buttons(tr, params):
                 format_func=lambda ratio: f"{ratio}%",
                 index=SHORT_DRAMA_ORIGINAL_SOUND_RATIO_OPTIONS.index(30),
                 key=original_sound_ratio_key,
+                on_change=_sync_word_count_from_target_duration,
+            )
+        config_col_index += 1
+        with config_cols[config_col_index]:
+            current_target_sec = int(st.session_state.get(target_duration_key, DEFAULT_TARGET_DURATION_SECONDS) or 0)
+            st.number_input(
+                tr("目标时长(秒)"),
+                min_value=MIN_TARGET_DURATION_SECONDS,
+                max_value=MAX_TARGET_DURATION_SECONDS,
+                step=15,
+                key=target_duration_key,
+                on_change=_sync_word_count_from_target_duration,
+                help=f"预填期望成片总时长（{_format_duration_hint(current_target_sec)}），设为 0 则仅按右侧文案字数控制；修改后会自动换算推荐文案字数。",
             )
         config_col_index += 1
         with config_cols[config_col_index]:
@@ -1632,7 +1706,6 @@ def render_script_buttons(tr, params):
                 tr("文案字数"),
                 min_value=MIN_NARRATION_WORD_COUNT,
                 max_value=MAX_NARRATION_WORD_COUNT,
-                value=DEFAULT_NARRATION_WORD_COUNT,
                 step=50,
                 key=narration_word_count_key,
             )

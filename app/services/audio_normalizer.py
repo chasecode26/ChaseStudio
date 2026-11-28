@@ -4,7 +4,7 @@
 '''
 @Project: NarratoAI
 @File   : audio_normalizer
-@Author : Viccy同学
+@Author : Chase
 @Date   : 2025/1/7 
 @Description: 音频响度分析和标准化工具
 '''

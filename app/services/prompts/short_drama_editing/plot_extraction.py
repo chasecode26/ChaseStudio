@@ -4,7 +4,7 @@
 """
 @Project: 短剧混剪-画面匹配
 @File   : plot_extraction.py
-@Author : viccy同学
+@Author : Chase
 @Date   : 2025/1/7
 @Description: 短剧爆点提取提示词 - 优化版本v2.0
 """

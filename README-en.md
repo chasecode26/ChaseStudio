@@ -14,10 +14,6 @@ NarratoAI is an automated video narration tool that provides an all-in-one solut
 
 > **🔥 Highly Recommended: The new paradigm of VibeCut —— [Speclip](https://speclip.com) , a true editing Agent! [👉 Click to download for free](https://speclip.com)**
 
-[![madewithlove](https://img.shields.io/badge/made_with-%E2%9D%A4-red?style=for-the-badge&labelColor=orange)](https://github.com/linyqh/NarratoAI)
-[![GitHub license](https://img.shields.io/github/license/linyqh/NarratoAI?style=for-the-badge)](https://github.com/linyqh/NarratoAI/blob/main/LICENSE)
-[![GitHub issues](https://img.shields.io/github/issues/linyqh/NarratoAI?style=for-the-badge)](https://github.com/linyqh/NarratoAI/issues)
-[![GitHub stars](https://img.shields.io/github/stars/linyqh/NarratoAI?style=for-the-badge)](https://github.com/linyqh/NarratoAI/stargazers)
 
 <a href="https://discord.com/invite/V2pbAqqQNb" target="_blank">💬 Join the open source community to get project updates and the latest news.</a>
 
@@ -73,7 +69,6 @@ Below is a screenshot of this person's x (Twitter) homepage
 - 2025.03.06 Released new version 0.5.2, supports DeepSeek R1 and DeepSeek V3 models for short drama mixing
 - 2024.12.16 Released new version 0.3.9, supports Alibaba Qwen2-VL model for video understanding; supports short drama mixing
 - 2024.11.24 Opened Discord community: https://discord.com/invite/V2pbAqqQNb
-- 2024.11.11 Migrated open source community, welcome to join! [Join the official community](https://github.com/linyqh/NarratoAI/wiki)
 - 2024.11.10 Released official documentation, details refer to [Official Documentation](https://p9mf6rjv3c.feishu.cn/wiki/SP8swLLZki5WRWkhuFvc2CyInDg)
 - 2024.11.10 Released new version v0.3.5; optimized video editing process,
 
@@ -104,7 +99,6 @@ Below is a screenshot of this person's x (Twitter) homepage
 ## Local Run 🚀
 
 ```bash
-git clone https://github.com/linyqh/NarratoAI.git
 cd NarratoAI
 
 uv sync
@@ -114,9 +108,7 @@ uv run streamlit run webui.py --server.maxUploadSize=2048
 
 ## Feedback & Suggestions 📢
 
-👏 1. You can submit [issue](https://github.com/linyqh/NarratoAI/issues) or [pull request](https://github.com/linyqh/NarratoAI/pulls)
 
-💬 2. [Join the open source community exchange group](https://github.com/linyqh/NarratoAI/wiki)
 
 📷 3. Follow the official account [NarratoAI助手] to grasp the latest news
 
@@ -138,4 +130,3 @@ Click to view [`LICENSE`](LICENSE) file
 
 ## Star History
 
-[![Star History Chart](https://star-history.dera.page/svg?repos=linyqh/NarratoAI&type=Date)](https://star-history.dera.page/#linyqh/NarratoAI&Date)

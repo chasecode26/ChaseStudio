@@ -4,7 +4,7 @@
 """
 @Project: NarratoAI
 @File   : exceptions.py
-@Author : viccy同学
+@Author : Chase
 @Date   : 2025/1/7
 @Description: 提示词管理模块异常定义
 """

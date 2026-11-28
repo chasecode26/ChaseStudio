@@ -4,7 +4,7 @@
 '''
 @Project: NarratoAI
 @File   : clip_video
-@Author : Viccy同学
+@Author : Chase
 @Date   : 2025/5/6 下午6:14
 '''
 
@@ -17,6 +17,7 @@ from typing import Dict, List, Optional
 from pathlib import Path
 
 from app.utils import ffmpeg_utils
+from app.services.shot_detector import detect_shot_boundaries, snap_timestamp_str_to_shots
 
 def parse_timestamp(timestamp: str) -> tuple:
     """
@@ -648,6 +649,38 @@ def try_fallback_encoding(
     return execute_simple_command(fallback_cmd, timestamp, "通用Fallback")
 
 
+DEFAULT_NARRATION_BREATHING_SECONDS = 0.25
+MIN_AV_PTS_SCALE = 0.85
+MAX_AV_PTS_SCALE = 1.20
+
+
+def _resolve_segment_av_timing(
+    start_time: str,
+    planned_end_time: str,
+    tts_duration: float,
+    breathing_seconds: float = DEFAULT_NARRATION_BREATHING_SECONDS,
+) -> tuple[str, float]:
+    """
+    根据脚本计划区间与 TTS 实际时长计算裁剪结束时间与 PTS 缩放系数。
+    优先通过不可察觉的微调变速（0.83x~1.18x）贴合原镜头区间，避免跨场穿帮或动作截断。
+    """
+    target_duration = max(0.2, float(tts_duration) + max(0.0, float(breathing_seconds)))
+    start_sec = _ffmpeg_time_to_seconds(start_time)
+    planned_end_sec = _ffmpeg_time_to_seconds(planned_end_time) if planned_end_time else start_sec
+    planned_duration = max(0.0, planned_end_sec - start_sec)
+
+    if planned_duration <= 0.05:
+        return calculate_end_time(start_time, target_duration, extra_seconds=0), 1.0
+
+    pts_scale = target_duration / planned_duration
+    if MIN_AV_PTS_SCALE <= pts_scale <= MAX_AV_PTS_SCALE:
+        return planned_end_time, pts_scale
+
+    clamped_scale = max(MIN_AV_PTS_SCALE, min(MAX_AV_PTS_SCALE, pts_scale))
+    source_duration = target_duration / clamped_scale
+    return calculate_end_time(start_time, source_duration, extra_seconds=0), clamped_scale
+
+
 def _process_narration_only_segment(
     video_origin_path: str,
     script_item: Dict,
@@ -658,7 +691,7 @@ def _process_narration_only_segment(
 ) -> Optional[str]:
     """
     处理OST=0的纯解说片段
-    - 根据TTS音频时长动态裁剪
+    - 结合脚本timestamp区间与TTS音频时长对齐（微调变速+气口留白）
     - 移除原声，生成静音视频
     """
     _id = script_item["_id"]
@@ -670,10 +703,14 @@ def _process_narration_only_segment(
         logger.error(f"未找到片段 {_id} 的TTS结果")
         return None
 
-    # 解析起始时间，使用TTS音频时长计算结束时间
-    start_time, _ = parse_timestamp(timestamp)
+    # 解析起始时间，结合计划结束时间与TTS时长计算对齐区间
+    start_time, planned_end_time = parse_timestamp(timestamp)
     duration = tts_item["duration"]
-    calculated_end_time = calculate_end_time(start_time, duration, extra_seconds=0)
+    calculated_end_time, pts_scale = _resolve_segment_av_timing(
+        start_time=start_time,
+        planned_end_time=planned_end_time,
+        tts_duration=duration,
+    )
 
     # 转换为FFmpeg兼容的时间格式
     ffmpeg_start_time = start_time.replace(',', '.')
@@ -688,7 +725,7 @@ def _process_narration_only_segment(
     # 构建FFmpeg命令 - 移除音频
     cmd = _build_ffmpeg_command_with_audio_control(
         video_origin_path, output_path, ffmpeg_start_time, ffmpeg_end_time,
-        encoder_config, hwaccel_args, remove_audio=True
+        encoder_config, hwaccel_args, remove_audio=True, pts_scale=pts_scale
     )
 
     # 执行命令
@@ -765,10 +802,14 @@ def _process_mixed_segment(
         logger.error(f"未找到片段 {_id} 的TTS结果")
         return None
 
-    # 解析起始时间，使用TTS音频时长计算结束时间
-    start_time, _ = parse_timestamp(timestamp)
+    # 解析起始时间，结合计划结束时间与TTS时长计算对齐区间
+    start_time, planned_end_time = parse_timestamp(timestamp)
     duration = tts_item["duration"]
-    calculated_end_time = calculate_end_time(start_time, duration, extra_seconds=0)
+    calculated_end_time, pts_scale = _resolve_segment_av_timing(
+        start_time=start_time,
+        planned_end_time=planned_end_time,
+        tts_duration=duration,
+    )
 
     # 转换为FFmpeg兼容的时间格式
     ffmpeg_start_time = start_time.replace(',', '.')
@@ -783,7 +824,7 @@ def _process_mixed_segment(
     # 构建FFmpeg命令 - 保持原声
     cmd = _build_ffmpeg_command_with_audio_control(
         video_origin_path, output_path, ffmpeg_start_time, ffmpeg_end_time,
-        encoder_config, hwaccel_args, remove_audio=False
+        encoder_config, hwaccel_args, remove_audio=False, pts_scale=pts_scale
     )
 
     # 执行命令
@@ -802,7 +843,8 @@ def _build_ffmpeg_command_with_audio_control(
     end_time: str,
     encoder_config: Dict[str, str],
     hwaccel_args: List[str] = None,
-    remove_audio: bool = False
+    remove_audio: bool = False,
+    pts_scale: float = 1.0,
 ) -> List[str]:
     """
     构建支持音频控制的FFmpeg命令
@@ -832,6 +874,8 @@ def _build_ffmpeg_command_with_audio_control(
     _append_fast_seek_input(cmd, input_path, start_time, end_time)
 
     # 视频编码器设置
+    if abs(pts_scale - 1.0) > 0.02:
+        cmd.extend(["-vf", f"setpts={pts_scale:.4f}*PTS"])
     cmd.extend(["-c:v", encoder_config["video_codec"]])
 
     # 音频处理
@@ -841,6 +885,9 @@ def _build_ffmpeg_command_with_audio_control(
         logger.debug("OST=0: 移除音频流")
     else:
         # OST=1,2: 保持原声
+        if abs(pts_scale - 1.0) > 0.02:
+            atempo = max(0.5, min(2.0, 1.0 / pts_scale))
+            cmd.extend(["-af", f"atempo={atempo:.4f}"])
         cmd.extend(["-c:a", encoder_config["audio_codec"]])
         cmd.extend(["-ar", "44100", "-ac", "2"])
         logger.debug("OST=1/2: 保持原声")
@@ -883,7 +930,9 @@ def clip_video_unified(
         tts_results: List[Dict],
         output_dir: Optional[str] = None,
         task_id: Optional[str] = None,
-        video_origin_paths: Optional[List[str]] = None
+        video_origin_paths: Optional[List[str]] = None,
+        snap_to_shots: bool = True,
+        shot_snap_threshold: float = 0.35,
 ) -> Dict[str, str]:
     """
     基于OST类型的统一视频裁剪策略 - 消除双重裁剪问题
@@ -946,13 +995,40 @@ def clip_video_unified(
     failed_clips = []
     success_count = 0
 
+    # 预检测各源视频的镜头边界，用于防闪帧吸附
+    shot_cuts_by_video: Dict[str, List[float]] = {}
+    if snap_to_shots:
+        unique_sources = {
+            _resolve_script_video_path(item, video_source_paths)
+            for item in script_list
+        }
+        for src_path in unique_sources:
+            shot_cuts_by_video[src_path] = detect_shot_boundaries(src_path)
+
     logger.info(f"📹 开始统一视频裁剪，总共{total_clips}个片段，源视频{len(video_source_paths)}个")
 
-    for i, script_item in enumerate(script_list, 1):
+    for i, raw_script_item in enumerate(script_list, 1):
+        script_item = dict(raw_script_item)
         _id = script_item.get("_id")
         ost = script_item.get("OST", 0)
-        timestamp = script_item["timestamp"]
         source_video_path = _resolve_script_video_path(script_item, video_source_paths)
+
+        if snap_to_shots:
+            cuts = shot_cuts_by_video.get(source_video_path, [])
+            if cuts:
+                effective_threshold = min(shot_snap_threshold, 0.25) if ost == 1 else shot_snap_threshold
+                snapped_ts = snap_timestamp_str_to_shots(
+                    script_item["timestamp"],
+                    cuts,
+                    snap_threshold_sec=effective_threshold,
+                )
+                if snapped_ts != script_item["timestamp"]:
+                    logger.debug(
+                        f"片段 ID:{_id} 吸附到镜头边界: {script_item['timestamp']} -> {snapped_ts}"
+                    )
+                    script_item["timestamp"] = snapped_ts
+
+        timestamp = script_item["timestamp"]
 
         logger.info(
             f"📹 [{i}/{total_clips}] 处理片段 ID:{_id}, OST:{ost}, "

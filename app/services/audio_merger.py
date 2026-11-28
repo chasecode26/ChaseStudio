@@ -35,25 +35,30 @@ def merge_audio_files(task_id: str, total_duration: float, list_script: list):
         logger.error("FFmpeg未安装，无法合并音频文件")
         return None
 
-    # 创建一个空的音频片段
-    final_audio = AudioSegment.silent(duration=total_duration * 1000)  # 总时长以毫秒为单位
+    # 创建一个空的音频片段（预留末尾余量避免截断最后尾音）
+    total_ms = max(0, int(round(total_duration * 1000)))
+    final_audio = AudioSegment.silent(duration=total_ms)
 
     # 计算每个片段的开始位置（基于duration字段）
-    current_position = 0  # 初始位置（秒）
+    current_position = 0.0  # 初始位置（秒）
     
     # 遍历脚本中的每个片段
     for segment in list_script:
         try:
             # 获取片段时长（秒）
-            duration = segment['duration']
+            duration = float(segment['duration'])
             
             # 检查audio字段是否为空
             if segment['audio'] and os.path.exists(segment['audio']):
                 # 加载TTS音频文件
                 tts_audio = AudioSegment.from_file(segment['audio'])
+                pos_ms = int(round(current_position * 1000))
+                needed_end_ms = pos_ms + len(tts_audio)
+                if needed_end_ms > len(final_audio):
+                    final_audio += AudioSegment.silent(duration=needed_end_ms - len(final_audio))
                 
                 # 将TTS音频添加到最终音频
-                final_audio = final_audio.overlay(tts_audio, position=current_position * 1000)
+                final_audio = final_audio.overlay(tts_audio, position=pos_ms)
             else:
                 # audio为空，不添加音频，仅保留间隔
                 logger.info(f"片段 {segment.get('timestamp', '')} 没有音频文件，保留 {duration} 秒的间隔")

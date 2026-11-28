@@ -4,7 +4,7 @@
 '''
 @Project: NarratoAI
 @File   : 生成介绍文案
-@Author : Viccy同学
+@Author : Chase
 @Date   : 2025/5/8 上午11:33 
 '''
 

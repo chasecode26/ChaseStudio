@@ -4,7 +4,7 @@
 """
 @Project: 逐帧解说-文案生成
 @File   : narration_generation.py
-@Author : viccy同学
+@Author : Chase
 @Date   : 2025/1/7
 @Description: 通用短视频解说文案生成提示词（优化版v2.0）
 """

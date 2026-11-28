@@ -4,7 +4,7 @@
 '''
 @Project: NarratoAI
 @File   : generate_video
-@Author : Viccy同学
+@Author : Chase
 @Date   : 2025/5/7 上午11:55 
 '''
 
@@ -183,9 +183,9 @@ def apply_subtitle_mask(video_clip, options):
         if region["blur_radius"] > 0
         else 0
     )
-    brightness = 1.0 + 0.03 + region["opacity"] * 0.04
-    contrast = 0.975 - region["opacity"] * 0.035
-    saturation = 1.0 + region["opacity"] * 0.03
+    brightness = 1.0
+    contrast = 1.0
+    saturation = 1.0 + region["opacity"] * 0.02
     obliterate_width = max(24, round(region["padded_width"] * 0.12))
     obliterate_height = max(12, round(region["padded_height"] * 0.18))
 
@@ -968,9 +968,9 @@ def _build_mask_filter(
         if region["blur_radius"] > 0
         else 0
     )
-    brightness = 1.0 + 0.03 + region["opacity"] * 0.04
-    contrast = 0.975 - region["opacity"] * 0.035
-    saturation = 1.0 + region["opacity"] * 0.03
+    brightness = 1.0
+    contrast = 1.0
+    saturation = 1.0 + region["opacity"] * 0.02
     obliterate_width = max(24, round(region["padded_width"] * 0.12))
     obliterate_height = max(12, round(region["padded_height"] * 0.18))
 
@@ -1081,47 +1081,97 @@ def _build_ffmpeg_merge_command(
     audio_labels = []
     temp_files = []
 
-    if keep_original_audio and original_audio_volume > 0 and video_meta["has_audio"]:
-        label = f"a{len(audio_labels)}"
-        audio_filters.append(
-            f"[0:a]volume={original_audio_volume},atrim=0:{duration_arg},"
-            f"asetpts=PTS-STARTPTS[{label}]"
-        )
-        audio_labels.append(f"[{label}]")
+    has_orig = bool(keep_original_audio and original_audio_volume > 0 and video_meta["has_audio"])
+    has_voice = _has_existing_file(audio_path)
+    has_bgm = bool(_has_existing_file(bgm_path) and bgm_volume > 0)
 
-    if _has_existing_file(audio_path):
+    enable_ducking = bool(options.get("audio_ducking", True)) and _ffmpeg_filter_available("sidechaincompress")
+    enable_loudnorm = bool(options.get("audio_loudnorm", True)) and _ffmpeg_filter_available("loudnorm")
+    has_alimiter = _ffmpeg_filter_available("alimiter")
+
+    if has_orig:
+        audio_filters.append(
+            f"[0:a]volume={original_audio_volume},aformat=sample_rates=44100:channel_layouts=stereo,"
+            f"atrim=0:{duration_arg},asetpts=PTS-STARTPTS[orig_raw]"
+        )
+
+    if has_voice:
         voice_input_index = next_input_index
         next_input_index += 1
         input_args.extend(["-i", audio_path])
-        label = f"a{len(audio_labels)}"
         audio_filters.append(
-            f"[{voice_input_index}:a]volume={voice_volume},atrim=0:{duration_arg},"
-            f"asetpts=PTS-STARTPTS[{label}]"
+            f"[{voice_input_index}:a]volume={voice_volume},aformat=sample_rates=44100:channel_layouts=stereo,"
+            f"atrim=0:{duration_arg},asetpts=PTS-STARTPTS[voice_raw]"
         )
-        audio_labels.append(f"[{label}]")
 
-    if _has_existing_file(bgm_path) and bgm_volume > 0:
+    if has_bgm:
         bgm_input_index = next_input_index
         next_input_index += 1
         input_args.extend(["-stream_loop", "-1", "-i", bgm_path])
         fade_start = max(0.0, duration - 3.0)
-        label = f"a{len(audio_labels)}"
         audio_filters.append(
-            f"[{bgm_input_index}:a]volume={bgm_volume},atrim=0:{duration_arg},"
-            f"afade=t=out:st={_format_ffmpeg_float(fade_start)}:d=3,"
-            f"asetpts=PTS-STARTPTS[{label}]"
+            f"[{bgm_input_index}:a]volume={bgm_volume},aformat=sample_rates=44100:channel_layouts=stereo,"
+            f"atrim=0:{duration_arg},afade=t=out:st={_format_ffmpeg_float(fade_start)}:d=3,"
+            f"asetpts=PTS-STARTPTS[bgm_raw]"
         )
-        audio_labels.append(f"[{label}]")
+
+    orig_final_label = "[orig_raw]" if has_orig else None
+    voice_final_label = "[voice_raw]" if has_voice else None
+    bgm_final_label = "[bgm_raw]" if has_bgm else None
+
+    if enable_ducking:
+        if has_voice and (has_orig or has_bgm):
+            sc_targets = []
+            if has_orig:
+                sc_targets.append("[voice_sc_orig]")
+            if has_bgm:
+                sc_targets.append("[voice_sc_bgm]")
+            split_count = 1 + len(sc_targets)
+            audio_filters.append(
+                f"[voice_raw]asplit={split_count}[voice_main]{''.join(sc_targets)}"
+            )
+            voice_final_label = "[voice_main]"
+
+            if has_orig:
+                audio_filters.append(
+                    "[orig_raw][voice_sc_orig]sidechaincompress="
+                    "threshold=0.02:ratio=6:attack=30:release=300:makeup=1[orig_ducked]"
+                )
+                orig_final_label = "[orig_ducked]"
+            if has_bgm:
+                audio_filters.append(
+                    "[bgm_raw][voice_sc_bgm]sidechaincompress="
+                    "threshold=0.015:ratio=5:attack=40:release=400:makeup=1[bgm_ducked]"
+                )
+                bgm_final_label = "[bgm_ducked]"
+        elif has_orig and has_bgm:
+            audio_filters.append("[orig_raw]asplit=2[orig_main][orig_sc_bgm]")
+            orig_final_label = "[orig_main]"
+            audio_filters.append(
+                "[bgm_raw][orig_sc_bgm]sidechaincompress="
+                "threshold=0.02:ratio=4:attack=40:release=350:makeup=1[bgm_ducked]"
+            )
+            bgm_final_label = "[bgm_ducked]"
+
+    for label in (orig_final_label, voice_final_label, bgm_final_label):
+        if label:
+            audio_labels.append(label)
+
+    master_chain = ""
+    if enable_loudnorm:
+        master_chain = ",loudnorm=I=-18:TP=-1.5:LRA=11,aresample=44100"
+    elif has_alimiter:
+        master_chain = ",alimiter=limit=0.95:attack=5:release=50"
 
     if len(audio_labels) == 1:
         audio_filters.append(
-            f"{audio_labels[0]}atrim=0:{duration_arg},asetpts=PTS-STARTPTS[aout]"
+            f"{audio_labels[0]}atrim=0:{duration_arg},asetpts=PTS-STARTPTS{master_chain}[aout]"
         )
     elif len(audio_labels) > 1:
         audio_filters.append(
             f"{''.join(audio_labels)}amix=inputs={len(audio_labels)}:"
-            f"duration=longest:dropout_transition=0:normalize=0,"
-            f"atrim=0:{duration_arg},asetpts=PTS-STARTPTS[aout]"
+            f"duration=longest:dropout_transition=0:normalize=0"
+            f"{master_chain},atrim=0:{duration_arg},asetpts=PTS-STARTPTS[aout]"
         )
 
     valid_subtitle = bool(

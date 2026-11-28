@@ -576,12 +576,13 @@ def start_subclip(task_id: str, params: VideoClipParams, subclip_path_videos: di
     # 如果用户设置了非默认值，优先使用用户设置
     final_tts_volume = params.tts_volume if hasattr(params, 'tts_volume') and params.tts_volume != 1.0 else optimized_volumes['tts_volume']
 
-    # 关键修复：如果有原声片段，保持原声音量为1.0，确保与原视频音量一致
-    if has_original_audio_segments:
-        final_original_volume = 1.0  # 保持原声音量不变
+    # 如果用户未显式修改默认原声音量且包含 OST=1 原声片段，保持 1.0；若用户显式调整了音量则尊重用户设置
+    user_original_volume = getattr(params, 'original_volume', AudioVolumeDefaults.ORIGINAL_VOLUME)
+    if has_original_audio_segments and user_original_volume in (0.7, AudioVolumeDefaults.ORIGINAL_VOLUME):
+        final_original_volume = 1.0
         logger.info("检测到原声片段，原声音量设置为1.0以保持与原视频一致")
     else:
-        final_original_volume = params.original_volume if hasattr(params, 'original_volume') and params.original_volume != 0.7 else optimized_volumes['original_volume']
+        final_original_volume = user_original_volume if user_original_volume != 0.7 else optimized_volumes['original_volume']
 
     final_bgm_volume = params.bgm_volume if hasattr(params, 'bgm_volume') and params.bgm_volume != 0.3 else optimized_volumes['bgm_volume']
 
@@ -904,12 +905,13 @@ def start_subclip_unified(task_id: str, params: VideoClipParams):
     # 应用用户设置和优化建议的组合
     final_tts_volume = params.tts_volume if hasattr(params, 'tts_volume') and params.tts_volume != 1.0 else optimized_volumes['tts_volume']
 
-    # 关键修复：如果有原声片段，保持原声音量为1.0，确保与原视频音量一致
-    if has_original_audio_segments:
-        final_original_volume = 1.0  # 保持原声音量不变
+    # 如果用户未显式修改默认原声音量且包含 OST=1 原声片段，保持 1.0；若用户显式调整了音量则尊重用户设置
+    user_original_volume = getattr(params, 'original_volume', AudioVolumeDefaults.ORIGINAL_VOLUME)
+    if has_original_audio_segments and user_original_volume in (0.7, AudioVolumeDefaults.ORIGINAL_VOLUME):
+        final_original_volume = 1.0
         logger.info("检测到原声片段，原声音量设置为1.0以保持与原视频一致")
     else:
-        final_original_volume = params.original_volume if hasattr(params, 'original_volume') and params.original_volume != 0.7 else optimized_volumes['original_volume']
+        final_original_volume = user_original_volume if user_original_volume != 0.7 else optimized_volumes['original_volume']
 
     final_bgm_volume = params.bgm_volume if hasattr(params, 'bgm_volume') and params.bgm_volume != 0.3 else optimized_volumes['bgm_volume']
 
